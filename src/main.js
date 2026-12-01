@@ -567,8 +567,8 @@ function animate(now = performance.now()) {
     animating = true;
   }
 
-  // 4. OrbitControls Damping & Auto-Spin
-  controls.autoRotate = state.autoSpin;
+  // 4. OrbitControls Damping & Auto-Spin (never fight an active camera transition!)
+  controls.autoRotate = state.autoSpin && !camAnim;
   controls.autoRotateSpeed = 1.4;
   prevCamPos.copy(camera.position);
   controls.update();
@@ -772,6 +772,8 @@ function selectPart(id) {
   const p = partMap[id];
   if (!p) return;
 
+  state.autoSpin = false;
+  updateSpinBtn();
   state.layers[p.category] = true;
   renderLayers();
   applyVisibilityAndGhosting();
