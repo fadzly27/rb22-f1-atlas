@@ -12,8 +12,9 @@ const state = {
   selectedId: null,
   hoveredId: null,
   xMode: false,
-  showPins: true,
-  showLabels: true,
+  showPins: false,
+  showLabels: false,
+  mobileSidebarHidden: false,
   autoSpin: false,
   catFilter: 'all',
   searchQuery: '',
@@ -583,23 +584,65 @@ function animate(now = performance.now()) {
   }
 }
 
-window.addEventListener('resize', () => {
+function updateCameraProjection() {
   const w = wrap.clientWidth, h = wrap.clientHeight;
-  camera.aspect = w / h;
+  if (!w || !h) return;
+  const aspect = w / h;
+  const baseFov = 36;
+  const minAspectForBase = 0.82;
+  if (aspect < minAspectForBase) {
+    const baseTan = Math.tan(THREE.MathUtils.degToRad(baseFov * 0.5));
+    const adaptedFov = THREE.MathUtils.radToDeg(2 * Math.atan(baseTan * (minAspectForBase / aspect)));
+    camera.fov = Math.min(60, Math.max(baseFov, adaptedFov));
+  } else {
+    camera.fov = baseFov;
+  }
+  camera.aspect = aspect;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
   requestRender();
-});
+}
+
+window.addEventListener('resize', updateCameraProjection);
+new ResizeObserver(updateCameraProjection).observe(wrap);
+updateCameraProjection();
 
 // ========================
 // SIDEBAR & INSPECTOR UI
 // ========================
+const sidebarPanel = document.getElementById('sidebarPanel');
 const sidebarBrowse = document.getElementById('sidebarBrowse');
 const sidebarInspector = document.getElementById('sidebarInspector');
 const btnBackWhole = document.getElementById('btnBackWhole');
 const visibleCountEl = document.getElementById('visibleCount');
 const explodeSlider = document.getElementById('explodeSlider');
 const explodePct = document.getElementById('explodePct');
+const mobileBarTitle = document.getElementById('mobileBarTitle');
+const mobileBarBadge = document.getElementById('mobileBarBadge');
+const mobileBarAction = document.getElementById('mobileBarAction');
+
+function updateMobileCollapsedBar() {
+  if (!mobileBarTitle) return;
+  const p = state.selectedId ? partMap[state.selectedId] : null;
+  if (p) {
+    mobileBarTitle.textContent = `${String(p.num).padStart(2, '0')}. ${shortPartName(p.name)}`;
+    mobileBarBadge.textContent = '';
+    mobileBarAction.textContent = 'Details';
+  } else {
+    mobileBarTitle.textContent = 'Systems in 3D';
+    mobileBarBadge.textContent = `${PARTS.length}`;
+    mobileBarAction.textContent = 'Show';
+  }
+}
+
+function setMobileSidebarHidden(hidden) {
+  state.mobileSidebarHidden = !!hidden;
+  sidebarPanel?.classList.toggle('mobile-collapsed', state.mobileSidebarHidden);
+  updateMobileCollapsedBar();
+  // Re-sync canvas size immediately and after CSS height transition finishes
+  updateCameraProjection();
+  setTimeout(updateCameraProjection, 260);
+}
 
 function setExplodeTarget(pct) {
   const clamped = Math.max(0, Math.min(100, pct));
@@ -751,6 +794,7 @@ function selectPart(id) {
   sidebarBrowse.classList.add('hidden');
   sidebarInspector.classList.remove('hidden');
   btnBackWhole.classList.remove('hidden');
+  updateMobileCollapsedBar();
 
   const idx = PARTS.findIndex(x => x.id === id);
   const cat = CATEGORIES[p.category];
@@ -804,6 +848,7 @@ function backToWholeCar() {
   sidebarInspector.classList.add('hidden');
   sidebarBrowse.classList.remove('hidden');
   btnBackWhole.classList.add('hidden');
+  updateMobileCollapsedBar();
   applyVisibilityAndGhosting();
   const c = CAM_PRESETS.perspective;
   animateCameraTo(c.pos, c.target);
@@ -819,11 +864,15 @@ document.querySelectorAll('.cam-btn').forEach(btn => {
     state.autoSpin = false;
     updateSpinBtn();
     document.querySelectorAll('.cam-btn').forEach(b => {
-      b.className = 'cam-btn px-2.5 py-1 rounded-md text-xs font-semibold text-slate-300 hover:text-white transition-colors';
+      b.className = 'cam-btn px-2 md:px-2.5 py-1 rounded-md text-[11px] md:text-xs font-semibold text-slate-300 hover:text-white transition-colors';
     });
-    btn.className = 'cam-btn px-2.5 py-1 rounded-md text-xs font-semibold bg-[#e10600] text-white transition-colors';
+    btn.className = 'cam-btn px-2 md:px-2.5 py-1 rounded-md text-[11px] md:text-xs font-semibold bg-[#e10600] text-white transition-colors';
   });
 });
+
+document.getElementById('btnHideMobileSidebar')?.addEventListener('click', () => setMobileSidebarHidden(true));
+document.getElementById('btnHideMobileInspector')?.addEventListener('click', () => setMobileSidebarHidden(true));
+document.getElementById('mobileCollapsedBar')?.addEventListener('click', () => setMobileSidebarHidden(false));
 
 explodeSlider.addEventListener('input', (e) => setExplodeTarget(Number(e.target.value)));
 document.getElementById('btnSnapAssembled')?.addEventListener('click', () => setExplodeTarget(0));
@@ -851,6 +900,7 @@ document.getElementById('btnToggleLabels').addEventListener('click', (e) => {
   state.showLabels = !state.showLabels;
   e.currentTarget.textContent = state.showLabels ? '3D Labels: ON' : '3D Labels: OFF';
   e.currentTarget.classList.toggle('text-sky-300', state.showLabels);
+  e.currentTarget.classList.toggle('border-sky-400/40', state.showLabels);
   e.currentTarget.classList.toggle('text-slate-400', !state.showLabels);
   requestRender();
 });
@@ -858,6 +908,8 @@ document.getElementById('btnToggleLabels').addEventListener('click', (e) => {
 document.getElementById('btnTogglePins').addEventListener('click', (e) => {
   state.showPins = !state.showPins;
   e.currentTarget.textContent = state.showPins ? 'Pins: ON' : 'Pins: OFF';
+  e.currentTarget.classList.toggle('text-slate-200', state.showPins);
+  e.currentTarget.classList.toggle('text-slate-400', !state.showPins);
   requestRender();
 });
 
