@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Oracle Red Bull Racing RB22 — 3D F1 Car Atlas (36 Systems)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; height: 100%; overflow: hidden;
+      background: #07090d; color: #f8fafc;
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    .studio-bg {
+      background: radial-gradient(circle at 46% 48%, #19202e 0%, #0d1118 52%, #06080c 100%);
+    }
+    .glass-panel {
+      background: rgba(14, 18, 26, 0.90);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+    }
+    .sidebar-panel {
+      background: #0d1119;
+      contain: layout style;
+    }
+    .explore-card {
+      content-visibility: auto;
+      contain-intrinsic-size: 148px;
+      contain: layout paint style;
+    }
+    .glass-pill {
+      background: rgba(11, 15, 22, 0.90);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .bg-f1-red { background-color: #e10600; }
+    .kerb-thin {
+      height: 3px;
+      background: repeating-linear-gradient(-55deg, #e10600 0 10px, #ffffff 10px 20px);
+    }
+    input[type="range"].atlas-slider {
+      -webkit-appearance: none; appearance: none;
+      height: 5px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.18); outline: none;
+    }
+    input[type="range"].atlas-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 22px; height: 22px; border-radius: 999px;
+      background: #e10600; border: 2px solid #ffffff;
+      box-shadow: 0 0 12px rgba(225, 6, 0, 0.7);
+      cursor: grab;
+    }
+    input[type="range"].atlas-slider::-webkit-slider-thumb:active { cursor: grabbing; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    #canvasWrap canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+    #canvasWrap canvas:active { cursor: grabbing; }
+  </style>
+</head>
+<body class="antialiased select-none">
+  <div class="relative w-full h-[100dvh] studio-bg overflow-hidden flex flex-col md:flex-row">
+
+    <!-- FULL-BLEED 3D WEBGL STAGE (Upper 56% on mobile, full left on desktop) -->
+    <div id="canvasWrap" class="relative w-full h-[56dvh] md:h-full md:flex-1 overflow-hidden shrink-0">
+      <!-- Loading Overlay -->
+      <div id="loadingOverlay" class="absolute inset-0 z-40 bg-[#07090d]/88 backdrop-blur-md flex flex-col items-center justify-center gap-3 transition-opacity duration-300">
+        <div class="w-10 h-10 rounded-full border-3 border-white/15 border-t-[#e10600] animate-spin"></div>
+        <div id="loadingText" class="text-xs font-mono uppercase tracking-widest text-slate-200">Loading Red Bull Racing RB22 3D Model...</div>
+      </div>
+
+      <!-- Projected Leader-Line, Pins & 3D Part Labels SVG -->
+      <svg id="overlaySvg" class="pointer-events-none absolute inset-0 w-full h-full z-10"></svg>
+
+      <!-- TOP OVERLAY BAR -->
+      <div class="absolute top-2.5 md:top-3.5 inset-x-2.5 md:inset-x-3.5 z-20 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
+        <!-- Left: Brand + Visible Counter -->
+        <div class="flex flex-col gap-1.5 pointer-events-auto">
+          <div class="flex items-center gap-2">
+            <div class="bg-f1-red text-white font-black italic text-xs md:text-sm px-2 py-0.5 md:px-2.5 md:py-1 rounded tracking-tight shadow-lg" style="transform:skewX(-10deg)">
+              <span style="display:inline-block;transform:skewX(10deg)">F1</span>
+            </div>
+            <div>
+              <div class="text-xs md:text-sm font-bold tracking-tight text-white leading-tight flex items-center gap-1.5">
+                <span>Red Bull RB22 Atlas</span>
+                <span class="px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-[9px] font-mono font-bold text-sky-300">HD 3D</span>
+              </div>
+              <div class="hidden sm:block text-xs text-slate-400 font-medium leading-tight">Oracle Red Bull Racing · 36 Complete Systems</div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <div class="glass-pill rounded-full px-2.5 py-0.5 md:px-3 md:py-1 text-[11px] md:text-xs font-mono text-slate-200 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-[#e10600] animate-pulse"></span>
+              <span>Visible: <strong id="visibleCount" class="text-white">36</strong></span>
+            </div>
+            <button id="btnBackWhole" class="hidden glass-pill rounded-full px-2.5 py-0.5 md:px-3 md:py-1 text-[11px] md:text-xs font-semibold text-[#60a5fa] hover:text-white hover:border-[#60a5fa] transition-colors">
+              &larr; Whole car
+            </button>
+          </div>
+        </div>
+
+        <!-- Right: Active Aero + 3D Labels + Pins -->
+        <div class="flex items-center gap-1.5 md:gap-2 flex-wrap justify-end pointer-events-auto">
+          <button id="btnActiveAero" class="glass-pill rounded-full px-2.5 py-1 md:px-3 md:py-1.5 text-[10px] md:text-xs font-mono font-bold uppercase tracking-wide text-slate-200 hover:border-[#e10600] transition-colors flex items-center gap-1.5">
+            <span id="aeroDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+            <span id="aeroLabel">Active Aero: Z-Mode</span>
+          </button>
+
+          <button id="btnToggleLabels" class="glass-pill rounded-full px-2.5 py-1 md:px-3 md:py-1.5 text-[10px] md:text-xs font-mono font-semibold text-sky-300 border-sky-400/40 hover:border-[#e10600] transition-colors">
+            3D Labels: ON
+          </button>
+
+          <button id="btnTogglePins" class="glass-pill rounded-full px-2.5 py-1 md:px-3 md:py-1.5 text-[10px] md:text-xs font-mono font-semibold text-slate-200 hover:border-[#e10600] transition-colors">
+            Pins: ON
+          </button>
+        </div>
+      </div>
+
+      <!-- BOTTOM-CENTER: Floating Glassmorphic Camera & Spread Dock -->
+      <div class="absolute bottom-2.5 md:bottom-4 left-1/2 -translate-x-1/2 z-20 w-[95%] max-w-xl glass-panel rounded-2xl p-2.5 md:p-3 shadow-2xl pointer-events-auto space-y-2">
+        <div class="flex items-center justify-between gap-1.5 flex-wrap">
+          <div class="flex items-center gap-0.5 md:gap-1 bg-black/35 rounded-lg p-0.5 md:p-1">
+            <button data-cam="perspective" class="cam-btn px-2 md:px-2.5 py-1 rounded-md text-[11px] md:text-xs font-semibold bg-[#e10600] text-white transition-colors">Perspective</button>
+            <button data-cam="front" class="cam-btn px-2 md:px-2.5 py-1 rounded-md text-[11px] md:text-xs font-semibold text-slate-300 hover:text-white transition-colors">Front</button>
+            <button data-cam="side" class="cam-btn px-2 md:px-2.5 py-1 rounded-md text-[11px] md:text-xs font-semibold text-slate-300 hover:text-white transition-colors">Side</button>
+            <button data-cam="top" class="cam-btn px-2 md:px-2.5 py-1 rounded-md text-[11px] md:text-xs font-semibold text-slate-300 hover:text-white transition-colors">Top</button>
+            <button data-cam="rear" class="cam-btn px-2 md:px-2.5 py-1 rounded-md text-[11px] md:text-xs font-semibold text-slate-300 hover:text-white transition-colors">Rear</button>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="btnAutoSpin" class="hidden sm:inline-block px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs font-medium text-slate-300 hover:text-white transition-colors">
+              Auto-Orbit: OFF
+            </button>
+            <button id="btnReassemble" class="px-2 md:px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-[11px] md:text-xs font-semibold text-slate-200 hover:border-[#e10600] transition-colors">
+              &#8635; Reassemble
+            </button>
+          </div>
+        </div>
+
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-[11px] md:text-xs">
+            <button id="btnSnapAssembled" class="text-slate-400 hover:text-white font-medium transition-colors cursor-pointer">Assembled</button>
+            <span class="text-slate-200 font-semibold tracking-wide">
+              Spread parts apart · <span id="explodePct" class="font-mono text-[#ff4d47]">0%</span>
+            </span>
+            <button id="btnSnapEveryPiece" class="text-slate-400 hover:text-white font-medium transition-colors cursor-pointer">Every piece</button>
+          </div>
+          <input id="explodeSlider" type="range" min="0" max="100" value="0" step="0.5" class="atlas-slider w-full" />
+        </div>
+      </div>
+    </div>
+
+    <!-- SIDEBAR / MOBILE BOTTOM DRAWER (Zero backdrop-filter for 120Hz silky scroll!) -->
+    <aside class="w-full h-[44dvh] md:h-full md:w-80 xl:w-96 sidebar-panel border-t md:border-t-0 md:border-l border-white/10 flex flex-col z-30 shrink-0 overflow-hidden">
+      <div class="kerb-thin shrink-0"></div>
+
+      <!-- Browse Mode -->
+      <div id="sidebarBrowse" class="flex flex-col h-full overflow-hidden">
+        <div class="p-3 md:p-3.5 border-b border-white/10 space-y-2.5 shrink-0">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-mono font-bold uppercase tracking-widest text-slate-400">Systems in 3D</span>
+            <span class="text-xs font-mono text-[#ff4d47] font-semibold">36 · PRO SPEC</span>
+          </div>
+          <div class="grid grid-cols-2 gap-1 bg-black/35 p-1 rounded-lg text-xs font-semibold">
+            <button id="tabExplore" class="py-1.5 rounded-md bg-white/15 text-white">Explore</button>
+            <button id="tabLayers" class="py-1.5 rounded-md text-slate-400 hover:text-white">Layers</button>
+          </div>
+        </div>
+
+        <div id="panelExplore" class="flex-1 overflow-y-auto no-scrollbar p-3 md:p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span id="exploreCountLabel" class="text-xs font-mono uppercase tracking-wider text-slate-400">All 36 Complete Systems</span>
+            <span class="text-[11px] font-mono text-slate-500">Click to inspect</span>
+          </div>
+          <input id="searchParts" type="text" placeholder="Search parts (e.g. Turbo, Plank, Oil, Tether)..."
+            class="w-full px-2.5 py-1.5 rounded-lg bg-black/40 border border-white/15 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#e10600]" />
+          <div id="catFilterBar" class="flex flex-wrap gap-1"></div>
+          <div id="spotlightGrid" class="grid grid-cols-2 gap-2.5"></div>
+        </div>
+
+        <div id="panelLayers" class="hidden flex-1 overflow-y-auto no-scrollbar p-3.5 space-y-3">
+          <p class="text-xs text-slate-400 leading-relaxed">
+            Toggle off outer layers such as <strong>Aerodynamics</strong> to reveal internal systems like the <strong>V6 Power Unit, Split Turbo, Oil Tank, Hydraulics, Fuel Cell, ADR &amp; ECU</strong> directly in 3D!
+          </p>
+          <div id="layerToggles" class="space-y-2"></div>
+        </div>
+      </div>
+
+      <!-- Isolated Part Inspector Drawer -->
+      <div id="sidebarInspector" class="hidden flex flex-col h-full overflow-hidden">
+        <div class="p-3 md:p-3.5 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
+          <button id="btnInspectorBack" class="text-xs font-semibold text-[#60a5fa] hover:text-white flex items-center gap-1">
+            &larr; Back to browsing
+          </button>
+          <div class="flex items-center gap-1">
+            <button id="btnPrevPart" class="px-2 py-1 rounded bg-white/5 border border-white/10 text-xs font-mono text-slate-200 hover:border-[#e10600]">&larr;</button>
+            <span id="inspIndex" class="text-xs font-mono text-slate-400 px-1">01/36</span>
+            <button id="btnNextPart" class="px-2 py-1 rounded bg-white/5 border border-white/10 text-xs font-mono text-slate-200 hover:border-[#e10600]">&rarr;</button>
+          </div>
+        </div>
+
+        <div class="flex-1 overflow-y-auto no-scrollbar p-3 md:p-3.5 space-y-3.5">
+          <div class="space-y-1.5">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span id="inspCatBadge" class="text-xs font-mono font-bold uppercase px-2 py-0.5 rounded-full border"></span>
+              <span id="inspTeamBadge" class="text-xs font-mono font-bold uppercase px-2 py-0.5 rounded-full border"></span>
+            </div>
+            <h2 id="inspTitle" class="text-base font-extrabold text-white tracking-tight"></h2>
+            <p id="inspTagline" class="text-xs text-slate-400 leading-relaxed"></p>
+          </div>
+
+          <div class="space-y-2">
+            <div id="inspPhotoCard" class="relative aspect-[16/10] rounded-xl overflow-hidden border border-white/15 bg-black cursor-zoom-in group">
+              <img id="inspPhotoImg" src="" alt="" class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" />
+              <div id="inspPhotoPins" class="pointer-events-none absolute inset-0"></div>
+              <button id="btnTogglePhotoGuide" type="button" class="absolute top-2 right-2 z-10 px-2 py-0.5 rounded-full bg-black/70 border border-white/25 text-[10px] font-mono font-bold text-white hover:border-[#e10600] transition-colors">
+                Labels: ON
+              </button>
+              <div class="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent p-2.5 pt-7 flex items-end justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="text-[10px] font-mono uppercase tracking-wider text-[#ff4d47] font-bold">Real-Life HD F1 Photo</div>
+                  <div id="inspPhotoCaption" class="text-xs text-white truncate"></div>
+                </div>
+                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/15 text-white shrink-0">Zoom</span>
+              </div>
+            </div>
+
+            <div id="inspPhotoGuideList" class="rounded-xl bg-white/[0.04] border border-white/10 p-2.5 space-y-1.5"></div>
+          </div>
+
+          <div id="inspSpecs" class="grid grid-cols-3 gap-1.5"></div>
+
+          <div class="space-y-1.5">
+            <div class="text-xs font-mono font-bold uppercase tracking-widest text-slate-400">How It Works</div>
+            <p id="inspHow" class="text-xs text-slate-200 leading-relaxed"></p>
+            <ol id="inspSteps" class="space-y-1.5 text-xs text-slate-300 list-none pl-0 pt-1"></ol>
+          </div>
+
+          <div class="rounded-xl bg-white/[0.04] border border-white/10 border-l-2 border-l-[#e10600] p-3 space-y-1">
+            <div class="text-xs font-bold uppercase tracking-wide text-white flex items-center justify-between gap-2">
+              <span>Team Differences?</span>
+              <span id="inspTeamShort" class="font-mono text-[11px] text-[#ff4d47] text-right"></span>
+            </div>
+            <p id="inspTeamDiff" class="text-xs text-slate-300 leading-relaxed"></p>
+          </div>
+
+          <div class="space-y-1.5 pb-2">
+            <div class="text-xs font-mono uppercase tracking-wider text-slate-400">Closely Related</div>
+            <div id="inspRelated" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Fullscreen HD Photo Lightbox -->
+  <div id="photoModal" class="hidden fixed inset-0 z-50 bg-black/92 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="max-w-5xl w-full glass-panel rounded-2xl overflow-hidden shadow-2xl">
+      <div class="kerb-thin"></div>
+      <div class="px-4 py-3 border-b border-white/10 flex items-center justify-between">
+        <div>
+          <div id="modalTitle" class="text-sm font-bold text-white"></div>
+          <div id="modalSub" class="text-xs font-mono text-slate-400"></div>
+        </div>
+        <button id="btnCloseModal" class="px-3 py-1 rounded-lg bg-f1-red text-white text-xs font-bold uppercase">Close &times;</button>
+      </div>
+      <div class="bg-black flex items-center justify-center max-h-[70vh] relative overflow-hidden">
+        <div class="relative inline-block">
+          <img id="modalImg" src="" alt="" class="max-h-[70vh] w-auto object-contain block" />
+          <div id="modalPhotoPins" class="pointer-events-none absolute inset-0"></div>
+        </div>
+      </div>
+      <div id="modalGuideBar" class="p-3 bg-black/60 border-t border-white/10 grid grid-cols-1 sm:grid-cols-3 gap-2"></div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
